@@ -139,7 +139,8 @@ cal_plot_ind <- function(plot_data,pi_dens,alpha_i = 0.1, alpha_m = 0.3){
     geom_segment(data=pi_dens,aes(x=pi,y=min,xend=pi,yend=max),color="black",linewidth = 1)+
     annotate("text", x=0, y=-0.1, label= "1",size=2) + 
     annotate("text", x=0, y=-0.2, label= "0",size=2) +
-    facet_grid(method~ model)+theme_classic()
+    facet_grid(method~ model) + 
+    theme_classic()
   
   return(p0)
   
