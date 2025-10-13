@@ -32,11 +32,11 @@ betas8 <- c(-5.02, 2.43, 1.15, 0.76, 0.71, 0.67,0.53,0.50, 0.42)
 data <- data |>
   group_split(cluster)|>
   as_tibble_col()|> 
-  rename( pred_data = value)|> # make prediction on each study dataset
-  mutate( pred_data = map(pred_data, function(x){
+  rename(pred_data = value)|> # make prediction on each study dataset
+  mutate(pred_data = map(pred_data, function(x){
     xmat <- as.matrix(model.matrix(~ ddimdich + calfdif3 + oachst + sex + notraum + vein + malign + surg, x))
-    x$lpi_4<- as.vector(xmat %*% betas4)
-    x$lpi_8 <-as.vector(xmat %*% betas8)
+    x$lpi_4 <- as.vector(xmat %*% betas4)
+    x$lpi_8 <- as.vector(xmat %*% betas8)
     x<- pivot_longer(x,cols = starts_with("lpi"),names_to = "model",names_prefix = "lpi_",values_to = "lpi")
     x$pi <-plogis(x$lpi)
     x}))|>
@@ -216,7 +216,7 @@ ggsave("figures/fig_a6_2step_pred_locfit.pdf")
 marg_all <- do.call("rbind", 
                     list(dvt_marg_stack, 
                          dvt_marg_gee, 
-                         dvt_marg_1stp_s, 
+                         dvt_marg_1stp, # = marg_1stfix and marg_1stmar
                          dvt_marg_2stpar, 
                          dvt_marg_2stpw))|>
   mutate(method = factor(method, 
