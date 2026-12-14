@@ -230,9 +230,11 @@ marg_stack <- function(pred_data, new_df, cal.mod = "y ~ ns(lpi,df=3)", alpha = 
     pred_data_i <- pred_data|>filter(model==i)
     new_df_i <- new_df|>filter(model==i)
     
-    if (cal.mod == "y ~ ns(lpi,df=3)"){ #gams
-      cal_mod_stack <-  gam::gam(as.formula(cal.mod), data = pred_data_i, family = binomial("logit"))
-      fprediction <- predict(cal_mod_stack, newdata = new_df_i, type="link", se=TRUE)
+    if (cal.mod == "y ~ ns(lpi,df=3)"){ # Binomial GLM with natural splines
+      cal_mod_stack <- stats::glm(
+        stats::as.formula(cal.mod), data = pred_data_i, family = stats::binomial("logit")
+      )
+      fprediction <- stats::predict(cal_mod_stack, newdata = new_df_i, type = "link", se.fit = TRUE)
       lpr <- fprediction$fit
       lprse <- fprediction$se.fit
       
@@ -446,69 +448,57 @@ marg_1stp_s <- function(pred_data, new_df, cal.mod="y ~  ns(lpi,df=3)", alpha = 
 #' 
 marg_2stpar <- function(pred_data, new_df, df = 3, alpha = 0.05){
   out <- NULL
+  critical_value <- stats::qnorm(1 - alpha / 2)
+
   for (i in unique(pred_data$model)){
-    
-    pred_data_i <- pred_data|>filter(model==i)
-    new_df_i <- new_df|>filter(model==i)
-    
-    #  Set a weight to observable data ----
+    pred_data_i <- pred_data |> filter(model == i)
+    new_df_i <- new_df |> filter(model == i)
+
+    # Reproduce the case-study boundary augmentation used to define the spline.
     pred_data_i$weights <- 1
-    
-    #  Augmented dataset to assure same range of pi on all clusters----
-    maxq <- quantile(pred_data_i$lpi, 0.95)
-    minq <- quantile(pred_data_i$lpi, 0.05) 
-    
-    # add observations close to the boundaries to each cluster with a small weight
-    bounds <- pred_data_i|>
-      filter(lpi >= maxq|lpi <= minq)|>
-      mutate( weights = 0.0000001 )
-    
-    nameclus <- unique(pred_data_i$cluster)
-    bound_data <- do.call("rbind", replicate(n=length(nameclus), bounds,simplify = FALSE))
-    bound_data$cluster <- rep( nameclus, each=nrow(bounds))
-    aug_data <- rbind(pred_data_i,bound_data)
-    
-    #  Calculate the knots ----
-    
-    # Using fixed points
-    knots_all <-with(aug_data, attr(ns(lpi, df = df),"knots"))
-    
-    # Data to be predicted ----
-    n_weights <- rep(1,nrow(new_df)) 
-    
-    # 1 step: Run model and predict ----
-    model_info <- aug_data|>
-      nest(data = -cluster)|>
-      mutate(weights = map(data, ~.x%>%pull(weights)),
-             model = map2(data, weights, ~tryCatch(
-               expr = {gam::gam(y ~ ns(lpi, knots = knots_all), weights = .y, 
-                                family = binomial("logit"), data=.x)},
-               error = function(e){NA})),
-             n_vec = map(data,function(x){x%>%filter(weights==1)%>%nrow()}),         
-             coef  = map(model,~.x$coefficients),
-             cov_vec = map(model, ~ as.vector(vcov(.x)[lower.tri(vcov(.x), diag = T)])))
-    
-    # 2 step: Apply multivariate random-effects meta-analysis ----
-    m_n <- do.call("rbind",model_info$n_vec) 
-    m_coef <- do.call("rbind",model_info$coef) 
-    m_cov <- do.call("rbind",model_info$cov_vec)   
-    fit <- suppressWarnings(try(mixmeta::mixmeta( m_coef, m_cov, method = "reml",
-                                                  control = list(hessian = TRUE)), silent = TRUE))
-    
-    
-    # Get predictions        
-    mm <- model.matrix(~ns(lpi, knots = knots_all),new_df_i) # Get model matrix for prediction values 
-    tr_obs <- as.numeric(mm %*% as.vector(fit[["coefficients"]]))
-    tr_se <- sqrt(diag(mm %*% as.matrix(vcov(fit)) %*% t(mm)))
-    
+    tail_quantiles <- stats::quantile(pred_data_i$lpi, c(0.05, 0.95))
+    boundary_data <- pred_data_i |>
+      filter(lpi <= tail_quantiles[1] | lpi >= tail_quantiles[2]) |>
+      mutate(weights = 1e-7)
+    clusters <- unique(pred_data_i$cluster)
+    boundary_rows <- do.call(rbind, rep(list(boundary_data), length(clusters)))
+    boundary_rows$cluster <- rep(clusters, each = nrow(boundary_data))
+    augmented_data <- rbind(pred_data_i, boundary_rows)
+
+    # Use one basis for every study and for evaluating the pooled coefficients.
+    basis <- splines::ns(augmented_data$lpi, df = df)
+    knots <- attr(basis, "knots")
+    boundary_knots <- attr(basis, "Boundary.knots")
+    study_data <- split(augmented_data, augmented_data$cluster, drop = TRUE)
+    study_fits <- lapply(study_data, function(data_i) {
+      gam::gam(
+        y ~ splines::ns(lpi, knots = knots, Boundary.knots = boundary_knots),
+        data = data_i, weights = weights, family = stats::binomial("logit")
+      )
+    })
+
+    coefficients <- do.call(rbind, lapply(study_fits, stats::coef))
+    within_study_covariance <- lapply(study_fits, stats::vcov)
+    fit <- mixmeta::mixmeta(
+      coefficients, S = within_study_covariance,
+      method = "reml", control = list(hessian = TRUE)
+    )
+
+    design <- cbind(1, stats::predict(basis, new_df_i$lpi))
+    pooled_logit <- as.numeric(design %*% as.numeric(stats::coef(fit)))
+    pooled_se <- sqrt(rowSums((design %*% stats::vcov(fit)) * design))
+
     marg_2stpar_i <- new_df_i |>
-      mutate(pr = plogis(tr_obs),
-             lower = plogis(tr_obs + qnorm(alpha/2)*tr_se),
-             upper = plogis(tr_obs + qnorm(1-alpha/2)*tr_se),
-             method = "marg_2stpar") 
-    out <- rbind(out,marg_2stpar_i)
+      mutate(
+        pr = plogis(pooled_logit),
+        lower = plogis(pooled_logit - critical_value * pooled_se),
+        upper = plogis(pooled_logit + critical_value * pooled_se),
+        method = "marg_2stpar"
+      )
+    out <- rbind(out, marg_2stpar_i)
   }
-  return(out)   
+
+  return(out)
 }
 
 # Marginal 2 step method predicted values calibration plots ----
@@ -524,85 +514,86 @@ marg_2stpar <- function(pred_data, new_df, df = 3, alpha = 0.05){
 #' 
 
 marg_2stpw <- function(pred_data, new_df, cal.mod = "y~ns(lpi,df=3)", alpha = 0.05){
-  
   out <- NULL
-  
+  critical_value <- stats::qnorm(1 - alpha / 2)
+
   for (i in unique(pred_data$model)){
-    
-    pred_data_i <- pred_data|>filter(model==i)
-    new_df_i <- new_df|>filter(model==i)
-    
-    # 1-step predict and estimate observed probabilities ---- 
-    
-    model_info <- pred_data_i|>
-      nest(data = -cluster)|>
-      mutate(model = map(data, ~tryCatch(
-        expr = {if (cal.mod == "y~ns(lpi,df=3)"){gam::gam(as.formula(cal.mod),
-                                                          family = binomial("logit"), data=.x)}
-          else if (cal.mod =="loess"){ #loess
-            loess(y ~ lpi, degree = 2, data =.x,control=loess.control(surface="interpolate"))}
-          else{
-            locfit(y ~ lpi, family="binomial",data =.x, link="logit")}} ,
-        error = function(e){NA})))|>
-      mutate(mod_predict = map2(model,data,function(x,y){
-        # reduce data to predict at model range
-        new_data_i<-new_df_i|>filter(lpi>=min(y$lpi)&lpi<=max(y$lpi))
-        if(cal.mod == "y~ns(lpi,df=3)"){
-          pred <- predict(x, newdata = new_data_i, type="link",se = TRUE)
-          new_data_i$tr_obs <- pred$fit
-          new_data_i$tr_se <-  pred$se.fit
-        }else if( cal.mod == "loess"){
-          pred <- predict(x,newdata=new_data_i,se=TRUE)
-          pr <- pred$fit
-          pr[pr <= 0] <- 0
-          pr[pr >= 1] <- 1
-          lpr <- qlogis(pr)
-          lpr[is.infinite(lpr)|is.na(lpr)] <- NA
-          lprse <- pred$se.fit/(pr*(1-pr))
-          lprse[is.infinite(lprse)] <- NA
-          new_data_i$tr_obs <- lpr
-          new_data_i$tr_se <-  lprse
-        }else{
-          pred <- predict(object=x, newdata = new_data_i, tr = function(x){x}, se=TRUE, band="local")
-          new_data_i$tr_obs <- pred$fit
-          new_data_i$tr_se <-  pred$se.fit
+    pred_data_i <- pred_data |> filter(model == i)
+    new_df_i <- new_df |> filter(model == i)
+    study_data <- split(pred_data_i, pred_data_i$cluster, drop = TRUE)
+
+    # Predict within each study's observed risk range on the common grid.
+    study_predictions <- lapply(study_data, function(data_i) {
+      grid_rows <- which(
+        new_df_i$pi >= min(data_i$pi) & new_df_i$pi <= max(data_i$pi)
+      )
+      if (length(grid_rows) == 0L) {
+        return(NULL)
+      }
+
+      grid <- new_df_i[grid_rows, , drop = FALSE]
+      if (cal.mod == "y~ns(lpi,df=3)"){
+        fit <- gam::gam(
+          stats::as.formula(cal.mod), data = data_i, family = stats::binomial("logit")
+        )
+        pred <- stats::predict(fit, newdata = grid, type = "link", se.fit = TRUE)
+      } else if (cal.mod == "loess"){
+        fit <- stats::loess(
+          y ~ lpi, degree = 2, data = data_i,
+          control = stats::loess.control(surface = "interpolate")
+        )
+        pred <- stats::predict(fit, newdata = grid, se = TRUE)
+        pr <- pred$fit
+        pr[!is.finite(pr) | pr <= 0 | pr >= 1] <- NA_real_
+        pred$fit <- stats::qlogis(pr)
+        pred$se.fit <- pred$se.fit / (pr * (1 - pr))
+      } else {
+        fit <- locfit::locfit(y ~ lpi, family = "binomial", data = data_i, link = "logit")
+        pred <- stats::predict(fit, newdata = grid, tr = identity, se.fit = TRUE, band = "local")
+      }
+
+      data.frame(
+        grid_row = grid_rows,
+        observed_logit = as.numeric(pred$fit),
+        within_study_var = as.numeric(pred$se.fit)^2
+      )
+    })
+
+    # Pool the fitted logits separately at each grid value.
+    estimates <- bind_rows(study_predictions)
+    pooled_logit <- pooled_se <- rep(NA_real_, nrow(new_df_i))
+    if (nrow(estimates) > 0L) {
+      estimates <- estimates |>
+        filter(is.finite(observed_logit), is.finite(within_study_var), within_study_var > 0)
+
+      for (point in split(estimates, estimates$grid_row)) {
+        row <- point$grid_row[1]
+        if (nrow(point) == 1L) {
+          # A single contributing study provides its own estimate and standard error.
+          pooled_logit[row] <- point$observed_logit
+          pooled_se[row] <- sqrt(point$within_study_var)
+        } else {
+          fit <- mixmeta::mixmeta(
+            observed_logit ~ 1, S = within_study_var, data = point, method = "reml"
+          )
+          pooled_logit[row] <- as.numeric(stats::coef(fit))
+          pooled_se[row] <- sqrt(stats::vcov(fit)[1, 1])
         }
-        
-        return(new_data_i)
-      }))|>
-      select(cluster,mod_predict)|>
-      unnest(mod_predict)|>
-      nest(data = -lpi)
-    
-    
-    # 2step: Apply univariate random-effects meta-analysis
-    
-    marg_2stpw_i <-  model_info%>%
-      mutate(mod_data = map(data,function(x){
-        metamod <- tryCatch(
-          expr = { metafor::rma(yi=as.vector(x$tr_obs), sei=as.vector(x$tr_se),
-                                method="REML",test= "knha")},
-          error = function(e){ tryCatch( expr = {metafor::rma(yi=as.vector(x$tr_obs),    
-                                                              sei=as.vector(x$tr_se), 
-                                                              method="REML",
-                                                              test= "knha",control=list(stepadj=0.5))},
-                                         error = function(e){NA})})}))|>
-      mutate(out_data=map(mod_data,function(x){
-        resp <- data.frame(
-          pr = plogis(as.numeric(x$beta)),
-          lower = plogis(as.numeric(x$ci.lb)), # with t distribution instead of Z
-          upper = plogis(as.numeric(x$ci.ub)))
-      }))|>
-      select(c(lpi,out_data))|>
-      unnest(col=c(out_data))|>
-      mutate(method = "marg_2stpw",
-             model = i,
-             pi =plogis(lpi)
-      )|>
-      select(c("model", "pi","lpi","pr","lower","upper","method"))
-    out <- rbind(out,marg_2stpw_i)
+      }
+    }
+
+    marg_2stpw_i <- new_df_i |>
+      mutate(
+        pr = plogis(pooled_logit),
+        lower = plogis(pooled_logit - critical_value * pooled_se),
+        upper = plogis(pooled_logit + critical_value * pooled_se),
+        method = "marg_2stpw"
+      ) |>
+      select(model, pi, lpi, pr, lower, upper, method)
+    out <- rbind(out, marg_2stpw_i)
   }
+
   return(out)
 }
-
+ 
 
