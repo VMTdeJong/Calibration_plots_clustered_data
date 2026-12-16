@@ -1,5 +1,7 @@
-source("Functions.R") # functions to plot overall calibration curves
+source("Functions.R")
 source("Load data.R") # load the data sets
+# 
+
 
 #Table to display cluster characteristics ----
 data <- imp |>
@@ -75,10 +77,11 @@ plot_data <- data|>
 
 cal_plot_ind(plot_data,pi_dens)
 
-ggsave("figures_sim/fig_sim_8_cluster_specific.pdf")
+#ggsave("figures_sim/fig_sim_8_cluster_specific.pdf")
+ggsave("figures_sim/fig_sim_8_cluster_specific.pdf", width = 721 / 72, height = 474 / 72, units = "in")
 
 
-# Investigate specific clusters
+# Investigate specific clusters (not run)
 plot_data <- data|>
   select(c(cluster, plot_cal))|>
   unnest(cols = c(cluster, plot_cal)) |>
@@ -99,7 +102,7 @@ plot_marg_stack <- plot_data|>
 
 cal_plot(plot_data = plot_marg_stack, pi_dens, cluster = TRUE)
 
-ggsave("figures_sim/fig_sim_9_marg_stack_gam.pdf")
+ggsave("figures_sim/fig_sim_9_marg_stack.pdf", width = 721 / 72, height = 474 / 72, units = "in")
 
 ## GEE ----
 dvt_marg_gee <- marg_gee(pred_data,new_df)
@@ -110,7 +113,7 @@ plot_marg_gee <- plot_data|>
 
 cal_plot(plot_data = plot_marg_gee, pi_dens, cluster = TRUE)
 
-ggsave("figures_sim/fig_sim_10_gee_gam.pdf")
+ggsave("figures_sim/fig_sim_10_gee.pdf", width = 721 / 72, height = 474 / 72, units = "in")
 
 ## 1step ----
 
@@ -122,7 +125,7 @@ plot_marg_1stp <- plot_data|>
 
 cal_plot(plot_data = plot_marg_1stp, pi_dens, cluster = TRUE)
 
-ggsave("figures_sim/fig_sim_11_1step_gam.pdf")
+ggsave("figures_sim/fig_sim_11_1step.pdf", width = 721 / 72, height = 474 / 72, units = "in")
 
 ## 2step----
 
@@ -135,7 +138,7 @@ plot_marg <- plot_data|>
 
 cal_plot(plot_data = plot_marg, pi_dens, cluster = TRUE)
 
-ggsave("figures_sim/fig_sim_12_2step_gam.pdf")
+ggsave("figures_sim/fig_sim_12_2step.pdf", width = 721 / 72, height = 474 / 72, units = "in")
 
 ### predictions----
 dvt_marg_2stpw <- marg_2stpw(pred_data, new_df)    
@@ -146,7 +149,7 @@ plot_marg <- plot_data|>
 
 cal_plot(plot_data = plot_marg, pi_dens, cluster = TRUE)  
 
-ggsave("figures_sim/fig_sim_13_2step_pred_gam.pdf")
+ggsave("figures_sim/fig_sim_13_2step_pred.pdf", width = 721 / 72, height = 474 / 72, units = "in")
 
 
 ## all---
@@ -171,4 +174,4 @@ cal_plot(plot_data = marg_all,
          alpha_i = 0, 
          alpha_m = 0.1)  
 
-ggsave("figures_sim/fig_sim_14_all.pdf")
+ggsave("figures_sim/fig_sim_14_all.pdf", width = 721 / 72, height = 474 / 72, units = "in")

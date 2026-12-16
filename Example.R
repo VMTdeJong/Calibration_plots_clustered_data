@@ -1,5 +1,6 @@
-source("Functions.R") # functions to plot overall calibration curves
+source("Functions.R")
 source("Load data.R") # load the data sets
+#
 
 
 #Table to display cluster characteristics ----
@@ -75,13 +76,12 @@ plot_data <- data|>
 
 cal_plot_ind(plot_data,pi_dens)
 
-ggsave("figures/fig_1_cluster_specific.pdf")
+ggsave("figures/fig_1_cluster_specific.pdf", width = 721 / 72, height = 474 / 72, units = "in")
 
 
 # Overall calibration curves ----
 
 ## Stack ----
- # gam
 dvt_marg_stack <- marg_stack(pred_data, new_df)
 
 plot_marg_stack <- plot_data|>
@@ -91,7 +91,7 @@ plot_marg_stack <- plot_data|>
 
 cal_plot(plot_data = plot_marg_stack, pi_dens, cluster = TRUE)
 
-ggsave("figures/fig_2_marg_stack_gam.pdf")
+ggsave("figures/fig_2_marg_stack.pdf", width = 721 / 72, height = 474 / 72, units = "in")
 
  # loess
 dvt_marg_stackloe <- marg_stack(pred_data, new_df, cal.mod = "loess")
@@ -103,7 +103,7 @@ plot_margloe <- plot_data|>
 
 cal_plot(plot_data = plot_margloe, pi_dens, cluster = TRUE)
 
-ggsave("figures/fig_a1_stack_loess.pdf")
+ggsave("figures/fig_a1_stack_loess.pdf", width = 721 / 72, height = 474 / 72, units = "in")
 
  # locfit
 dvt_marg_stacklof <-  marg_stack(pred_data, new_df, cal.mod = "locfit")
@@ -114,7 +114,7 @@ plot_marglof <- plot_data|>
 
 cal_plot(plot_data = plot_marglof, pi_dens, cluster = TRUE)
 
-ggsave("figures/fig_a2_stack_locfit.pdf")
+ggsave("figures/fig_a2_stack_locfit.pdf", width = 721 / 72, height = 474 / 72, units = "in")
 
 ## GEE ----
 dvt_marg_gee <- marg_gee(pred_data,new_df)
@@ -126,7 +126,7 @@ plot_marg_gee <- plot_data|>
 
 cal_plot(plot_data = plot_marg_gee, pi_dens, cluster = TRUE)
 
-ggsave("figures/fig_3_gee_gam.pdf")
+ggsave("figures/fig_3_gee.pdf", width = 721 / 72, height = 474 / 72, units = "in")
 
 ## 1step ----
 
@@ -139,7 +139,7 @@ plot_marg_1stp <- plot_data|>
 
 cal_plot(plot_data = plot_marg_1stp, pi_dens, cluster = TRUE)
 
-ggsave("figures/fig_4_1step_gam.pdf")
+ggsave("figures/fig_4_1step.pdf", width = 721 / 72, height = 474 / 72, units = "in")
 
 ## 2step----
 
@@ -153,7 +153,7 @@ plot_marg <- plot_data|>
 
 cal_plot(plot_data = plot_marg, pi_dens, cluster = TRUE)
 
-ggsave("figures/fig_5_2step_gam.pdf")
+ggsave("figures/fig_5_2step.pdf", width = 721 / 72, height = 474 / 72, units = "in")
 
 
 plot_marg_loe <- plot_data|>
@@ -163,7 +163,7 @@ plot_marg_loe <- plot_data|>
 
 cal_plot(plot_data = plot_marg_loe, pi_dens, cluster = TRUE)
 
-ggsave("figures/fig_a3_2step_loess.pdf")
+ggsave("figures/fig_a3_2step_loess.pdf", width = 721 / 72, height = 474 / 72, units = "in")
 
 
 plot_marg_loc <- plot_data|>
@@ -173,7 +173,7 @@ plot_marg_loc <- plot_data|>
 
 cal_plot(plot_data = plot_marg_loc, pi_dens, cluster = TRUE)
 
-ggsave("figures/fig_a4_2step_locfit.pdf")
+ggsave("figures/fig_a4_2step_locfit.pdf", width = 721 / 72, height = 474 / 72, units = "in")
 
 ### predictions----
 dvt_marg_2stpw <- marg_2stpw(pred_data, new_df)    
@@ -185,7 +185,7 @@ plot_marg <- plot_data|>
 
 cal_plot(plot_data = plot_marg, pi_dens, cluster = TRUE)  
 
-ggsave("figures/fig_6_2step_pred_gam.pdf")
+ggsave("figures/fig_6_2step_pred.pdf", width = 721 / 72, height = 474 / 72, units = "in")
 
 
 # loess
@@ -198,7 +198,7 @@ plot_margloe <- plot_data|>
 
 cal_plot(plot_data = plot_margloe, pi_dens, cluster = TRUE)  
 
-ggsave("figures/fig_a5_2step_pred_loess.pdf")
+ggsave("figures/fig_a5_2step_pred_loess.pdf", width = 721 / 72, height = 474 / 72, units = "in")
 
 # locfit
 dvt_marg_2stpwloc <- marg_2stpw(pred_data, new_df, cal.mod = "locfit")  
@@ -209,7 +209,7 @@ plot_margloc <- plot_data|>
 
 cal_plot(plot_data = plot_margloc, pi_dens, cluster = TRUE)
 
-ggsave("figures/fig_a6_2step_pred_locfit.pdf")
+ggsave("figures/fig_a6_2step_pred_locfit.pdf", width = 721 / 72, height = 474 / 72, units = "in")
 
 ## all---
 
@@ -233,4 +233,4 @@ cal_plot(plot_data = marg_all,
          alpha_i = 0, 
          alpha_m = 0.1)  
 
-ggsave("figures/fig_7_all.pdf")
+ggsave("figures/fig_7_all.pdf", width = 721 / 72, height = 474 / 72, units = "in")
