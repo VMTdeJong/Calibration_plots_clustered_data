@@ -1,8 +1,7 @@
-# Run from the Simulation_study directory.
-# The original simulation fitting functions are in calibration_functions.R.
 library(dplyr)
 
-source("calibration_simulation_functions.R")
+source("Functions.R")
+source("Simulation_study/calibration_simulation_functions.R")
 required <- c("generate_sym_data", "sym_scenarios", "safe_fit", "fit_gee_ind",
               "fit_onestep_meta", "fit_stacking_ns", "fit_stacking_gam",
               "fit_twostep_meta_par_mixmeta", "fit_twostep_meta_pw_mixmeta")
